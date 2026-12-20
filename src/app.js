@@ -273,8 +273,8 @@ try{
   renderer=new HandRenderer(can)
   $('profile').selectedIndex=read('active',0)
   $('quality').value=String(read('quality',1024))
-  chooseProfile();view(true);labels()
-  load(read('style',0));requestAnimationFrame(render)
   if(window.localReference)$('back').src=window.localReference
+  chooseProfile();view(!window.localReference);labels()
+  load(read('style',0));requestAnimationFrame(render)
 }catch(e){note(e.message)}
 })()

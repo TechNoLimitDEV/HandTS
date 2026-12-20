@@ -1,6 +1,6 @@
 {
   "name":"handts",
-  "version":"0.1.1",
+  "version":"0.2.0",
   "private":true,
   "description":"HandTS — animated 3D driver hands for fixed train cab views",
   "main":"src/main.cjs",

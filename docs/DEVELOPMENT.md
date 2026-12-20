@@ -52,13 +52,16 @@ npm test
 
 Перед использованием в конкретной сборке Windows проверьте запуск Electron, возврат из наложения, прохождение кликов, реакцию на каждый рычаг и изменение нагрузки на игру. Проверка в реальных поездках и замеры FPS остаются открытыми.
 
-## Лаунчер 0.1.1
+## Лаунчер 0.2.0
 
-HandTS.exe запускает Electron в каталоге приложения. При первом старте загружает архив Windows x64 и SHASUMS256.txt из одного официального релиза по HTTPS. Для проверки SHA-256 используется Windows CNG. При несовпадении проверка останавливает установку до распаковки. Для сборки из исходного кода используйте компилятор MinGW-w64 x64 из корня проекта.
+В корне проекта выполните команды с Python 3, Node.js и MinGW-w64 x64.
 
 ```sh
-x86_64-w64-mingw32-gcc -std=c11 -Os -ffreestanding -fno-stack-protector -nostdlib -Wl,-e,start -Wl,--subsystem,console launcher/handts.c -lkernel32 -luser32 -lbcrypt -o HandTS.exe
 node tools/demo.cjs --lite
+python3 launcher/package.py --lite
+x86_64-w64-mingw32-gcc -Os -ffreestanding -fno-stack-protector -nostdlib -Wl,-e,start -Wl,--subsystem,console launcher/handts.c launcher/bundle.S -lkernel32 -luser32 -lbcrypt -o HandTS.exe
 ```
 
-Второй шаг создаёт dist/HandTS-Lite.html для публикации под именем Demo.html. Windows-лаунчер прошёл статическую проверку PE и импортов. Испытание на чистой Windows с реальной загрузкой Electron ещё требуется.
+Для полной сборки уберите --lite из команды Python. Скрипт создаёт dist/app.zip и заголовок с размером и идентификатором архива. Лаунчер распаковывает его в собственный каталог внутри %LOCALAPPDATA%\HandTS и повторно использует Electron. Сверяйте SHA-256 архива Electron в launcher/handts.c с официальным релизом при каждой смене версии.
+
+Для персонального демо используйте `node tools/demo.cjs --lite cab.webp`. Файл dist/HandTS-Lite.html откроется в режиме кабины. Не включайте личный снимок в общую сборку.

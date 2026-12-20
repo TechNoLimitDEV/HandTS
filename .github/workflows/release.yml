@@ -1,0 +1,32 @@
+name: HandTS Windows release
+on:
+  push:
+    branches: [main]
+    paths: [package.json, .github/workflows/release.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - name: Build full launcher
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64
+          python3 launcher/package.py
+          x86_64-w64-mingw32-gcc -Os -ffreestanding -fno-stack-protector -nostdlib -Wl,-e,start -Wl,--subsystem,console launcher/handts.c launcher/bundle.S -lkernel32 -luser32 -lbcrypt -o HandTS-Full.exe
+          sha256sum HandTS.exe HandTS-Full.exe HandTS.html > SHA256SUMS.txt
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          gh release create "v$version" --target "$GITHUB_SHA" --title "HandTS $version · Windows x64" \
+            --notes "Скачайте HandTS-Full.exe для всех текстур или HandTS.exe для облегчённого режима. При первом запуске нужен интернет для Electron. HandTS.html работает отдельно в браузере. Экспериментальная версия." \
+            HandTS.exe HandTS-Full.exe HandTS.html SHA256SUMS.txt
