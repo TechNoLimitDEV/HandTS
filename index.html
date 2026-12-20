@@ -9,7 +9,7 @@
 </head>
 <body>
 <header><span class="mark"><svg width="27" height="27" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 22V6h18v16M5 15h18M14 6v9M1 26l7-6h12l7 6M7 24h14"/></svg></span>
-<strong>HandTS</strong><span class="tag">0.2.0</span><i></i><span class="headerText">Руки машиниста</span>
+<strong>HandTS</strong><span class="tag">0.3.0</span><i></i><span class="headerText">Руки машиниста</span>
 <div class="spacer"></div><span id="connection">Демонстрация</span><button id="min" class="desktop">—</button><button class="desktop" id="exit">✕</button></header>
 <main>
 <section id="work">
@@ -42,6 +42,11 @@
 <section>
 <h2>Кабина</h2>
 <div class="flex"><select id="profile"><option>2ЭС6-269 · А</option><option>2ЭС6-269 · Б</option><option>Другая кабина</option></select><button id="defaults">Сброс</button></div>
+<div id="recognition" role="status">Откройте снимок или окно игры</div>
+<label class="check"><input id="auto" type="checkbox" checked>Автопоиск 2ЭС6</label>
+<label class="check"><input id="ambient" type="checkbox" checked>Свет кабины</label>
+<label class="check"><input id="alive" type="checkbox" checked>Дыхание и микродвижения</label>
+<label class="check"><input id="sleeve" type="checkbox">Тёмные рукава</label>
 <label class="check"><input id="aux" type="checkbox">Использовать № 254</label>
 <div class="line"><label for="scale">Размер рук</label><output id="size"></output></div>
 <input type="range" min="45" max="220" id="scale">
@@ -57,16 +62,17 @@
 </details>
 </section>
 <section class="desktop"><h2>Подключение</h2>
-<select id="mode"><option value="manual">Вручную</option><option value="api">Open Rails · API</option><option value="vision">По окну игры · эксперимент</option></select>
+<select id="mode"><option value="manual">Вручную</option><option value="hybrid">2ЭС6 · Окно + Open Rails</option><option value="api">Open Rails · API</option><option value="vision">Окно игры · автопоиск</option></select>
 <div id="remote" hidden><div class="line">Порт <input type="number" id="port" min="1" max="65535" value="2150"></div></div>
-<div id="vision" hidden><p>Выберите только окно симулятора. Совместите метки и запомните хват при неподвижной камере.</p>
+<div id="vision" hidden><p>Выберите только окно симулятора. Для 2ЭС6 поиск начнётся сразу. Для ручной калибровки отключите автопоиск и совместите метки.</p>
 <div class="flex"><select id="windows"></select><button id="refresh">↻</button></div>
-<button id="capture">Показать окно</button> <button id="track">Запомнить</button></div>
+<button id="capture">Показать окно</button> <button id="track">Запомнить вручную</button></div>
 <p id="info"></p></section>
 <div class="desktop footer"><button id="top">Поверх игры</button><small>Ctrl + Alt + H &nbsp;·&nbsp; вернуть настройки</small></div>
 <div id="demoNote">Для наложения поверх игры запустите HandTS.exe из пакета HandTS.</div>
 </aside>
 </main>
+<script src="src/cab.js"></script>
 <script src="src/motion.js"></script>
 <script src="src/renderer.js"></script>
 <script src="src/app.js"></script>

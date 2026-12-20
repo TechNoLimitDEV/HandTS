@@ -7,6 +7,19 @@ const anim=new Animator(),can=$('view'),stage=$('stage')
 const markers=Array.from($('markers').children)
 let studio=true,overlay=false,style=0,quality=1024,prof,playing=false,t0=0,tilt=1.12,pan=.05,zoom=1
 let refRatio=1149/700,grip=.37,mode='manual',stream,refs=null,offsets,epoch=0
+let lock=null,misses=0,nextSearch=0,ambient=.57,apiAt=0,apiValues=[],auxRef=null
+const automatic=()=>$('auto').checked&&$('profile').selectedIndex<2
+const capturing=()=>mode==='vision'||mode==='hybrid'
+function status(message,found=false){
+  $('recognition').textContent=message
+  $('recognition').dataset.found=String(found)
+}
+function clearLock(){
+  lock=null;misses=0;nextSearch=0;auxRef=null;ambient=.57
+  anim.offset=[[0,0],[0,0],[0,0]];anim.speed=[[0,0],[0,0],[0,0]]
+  anim.to=[[0,0],[0,0],[0,0]]
+  can.style.opacity='1';stale=true
+}
 let renderer,last=0,stale=true,clean=0
 function note(s=''){$('notice').textContent=s;$('notice').hidden=!s}
 function store(key,value){try{localStorage.setItem('handts.v1.'+key,JSON.stringify(value))}catch{}}
@@ -32,7 +45,7 @@ function modeText(){
 function updateMarkers(){
   $('markers').hidden=studio||!$('adjust').open
   markers.forEach((el,i)=>{
-    const p=prof.points[i].map((x,j)=>x+($('end').checked?prof.travel[i][j]:0))
+    const p=(lock?.points[i]||prof.points[i]).map((x,j)=>x+($('end').checked?prof.travel[i][j]:0))
     el.style.left=p[0]*100+'%';el.style.top=p[1]*100+'%';el.hidden=i===2&&!prof.aux
   })
   stale=true
@@ -40,6 +53,8 @@ function updateMarkers(){
 function view(isStudio){
   const changed=studio!==isStudio
   studio=isStudio
+  can.classList.toggle('cab-shadow',!studio)
+  can.style.opacity=!studio&&stream&&automatic()&&!lock?'0':'1'
   if(changed){grip=studio&&mode==='manual'?.37:1;$('grip').value=grip*100;labels()}
   $('studio').classList.toggle('selected',studio);$('cab').classList.toggle('selected',!studio)
   $('video').hidden=studio||!stream;$('back').hidden=studio||!!stream||!$('back').src
@@ -61,13 +76,17 @@ function sync(){
   modeText();updateMarkers()
 }
 function resample(){
+  clearLock()
   refs=null;anim.to=[[0,0],[0,0],[0,0]]
-  if(stream)$('info').textContent='Проверьте метки и нажмите «Запомнить».'
+  if(stream)$('info').textContent=automatic()?'Поиск 2ЭС6…':'Проверьте метки и нажмите «Запомнить вручную».'
 }
 function chooseProfile(reset=false){
   const k=$('profile').selectedIndex
   prof=reset?profile():read('profile'+k,profile())
   store('active',k);resample();sync();persist()
+  $('auto').disabled=k===2
+  if(!stream&&$('back').naturalWidth&&mode==='manual')scanPhoto()
+  else status(automatic()?'Ожидание кадра 2ЭС6':'Ручная калибровка')
 }
 function manual(){
   anim.target[0]=Number($('control').value)/100
@@ -94,12 +113,15 @@ for(const k of ['aux','light','scale','roll','angL','angR','angA']){
   $(k).oninput=()=>{
     prof.aux=$('aux').checked;prof.light=$('light').value/100;prof.scale=$('scale').value/100
     prof.roll=+$('roll').value;prof.angles=['angL','angR','angA'].map(id=>+$(id).value)
-    if(k==='aux')resample()
+    if(k==='aux'){resample();if(!stream&&$('back').naturalWidth)scanPhoto()}
     sync();persist()
   }
 }
 markers.forEach((marker,i)=>{
-  marker.onpointerdown=e=>marker.setPointerCapture(e.pointerId)
+  marker.onpointerdown=e=>{
+    if(i<2&&automatic()){$('auto').checked=false;$('auto').onchange()}
+    marker.setPointerCapture(e.pointerId)
+  }
   marker.onpointermove=e=>{
     if(!marker.hasPointerCapture(e.pointerId))return
     const b=stage.getBoundingClientRect()
@@ -118,7 +140,7 @@ $('photo').onchange=()=>{
     $('back').src=URL.createObjectURL(f)
   }
 }
-$('back').onload=()=>{refRatio=$('back').naturalWidth/$('back').naturalHeight;view(false)}
+$('back').onload=()=>{refRatio=$('back').naturalWidth/$('back').naturalHeight;view(false);scanPhoto()}
 $('back').onerror=()=>note('Этот снимок не удалось открыть')
 let start
 can.onpointerdown=e=>{can.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,pan,tilt]}
@@ -134,7 +156,7 @@ $('brake').onclick=()=>{stop();anim.goal=1-anim.goal;$('train').value=anim.targe
 async function load(n){
   style=n;quality=+$('quality').value
   $('a').classList.toggle('selected',!n);$('b').classList.toggle('selected',!!n)
-  $('mesh').textContent=quality<=512?'Облегчённая сетка · до 30 кадров/с':'Полная сетка · до 60 кадров/с'
+  $('mesh').textContent=quality<=512?'Облегчённая сетка · до 30 кадров/с':'Полная сетка · до 120 кадров/с'
   $('count').textContent='Загрузка…'
   store('style',style);store('quality',quality);modeText();note()
   try{
@@ -145,7 +167,7 @@ async function load(n){
 }
 function render(now){
   requestAnimationFrame(render)
-  if(now-last<(quality<=512?31:14))return
+  if(now-last<(quality<=512?32:8))return
   const dt=clamp((now-last)*.001,0,.09);last=now
   if(playing){
     const t=(now-t0)*.001
@@ -156,7 +178,7 @@ function render(now){
     $('control').value=anim.target[0]*100;$('train').value=anim.target[anim.goal+1]*100;$('grip').value=grip*100
     modeText();labels();stale=true
   }
-  if(stale||anim.hand!==anim.goal||anim.target.some((v,i)=>Math.abs(v-anim.value[i])>.0005)||
+  if((!studio&&$('alive').checked)||stale||anim.hand!==anim.goal||anim.target.some((v,i)=>Math.abs(v-anim.value[i])>.0005)||
     anim.to.some((p,i)=>p.some((v,j)=>Math.abs(v-anim.offset[i][j])>.00012)))clean=2
   if(clean<=0)return
   clean--;stale=false
@@ -165,16 +187,29 @@ function render(now){
     studio:true,x:.5,y:.5,grip:grip*(i?1-.94*Math.sin(Math.PI*anim.hand):1),
     scale:zoom*Math.min(1.85,2.05*can.clientHeight/can.clientWidth),pitch:tilt,yaw:pan,
     roll:s*.04+(i?anim.value[1+anim.goal]:-anim.value[0])*.18
-  })):anim.views(prof,grip,mode==='vision')
-  renderer.render(poses,studio&&!overlay?1:prof.light,quality<=512?1:Math.min(devicePixelRatio,1.75))
+  })):anim.views(prof,grip,capturing(),can.clientWidth/Math.max(can.clientHeight,1),$('alive').checked)
+  if(lock&&!studio){
+    for(const [i,pose] of poses.entries()){
+      pose.scale*=lock.s
+      if(!stream){
+        const at=lock.points[i]
+        const blend=i?1-anim.hand:1
+        pose.x+=(at[0]-prof.points[i][0])*blend
+        pose.y+=(at[1]-prof.points[i][1])*blend
+      }
+    }
+  }
+  const light=prof.light*($('ambient').checked?ambient/.57:1)
+  renderer.render(poses,studio&&!overlay?1:clamp(light,.18,1.25),quality<=512?1:Math.min(devicePixelRatio,1.75),$('sleeve').checked)
 }
 // Selected-window tracking. No frames are written or transmitted.
-const sample=document.createElement('canvas');sample.width=576
+const sample=document.createElement('canvas');sample.width=Cab.W
 const ctx=sample.getContext('2d',{willReadFrequently:true})
-function gray(){
-  const video=$('video')
-  if(!video.videoHeight)return null
-  const w=sample.width,h=Math.round(w*video.videoHeight/video.videoWidth)
+function gray(video=$('video')){
+  const height=video.videoHeight||video.naturalHeight
+  if(!height)return null
+  const w=sample.width,h=Math.round(w*height/(video.videoWidth||video.naturalWidth))
+  if(h<1||h>1024)return null
   if(sample.height!==h)sample.height=h
   ctx.drawImage(video,0,0,w,h)
   const rgba=ctx.getImageData(0,0,w,h).data
@@ -182,8 +217,80 @@ function gray(){
   for(let i=0;i<data.length;i++)data[i]=(rgba[i*4]+2*rgba[i*4+1]+rgba[i*4+2])>>2
   return data
 }
+function describe(found){
+  status('2ЭС6 · '+found.count+'/5 ориентиров · '+['тяга','тормоз'].map((name,i)=>name+(found.seen[i]?' ✓':' ≈')).join(' · '),true)
+}
+function scanPhoto(){
+  clearLock()
+  if(!automatic()){status('Ручная калибровка');return}
+  const img=gray($('back'))
+  lock=img&&Cab.detect(img)
+  if(lock){ambient=lock.light;describe(lock)}
+  else status('Кабина не распознана. Используется профиль вручную.')
+  updateMarkers()
+}
+for(const id of ['auto','alive','ambient','sleeve']){
+  $(id).checked=read(id,$(id).checked)
+  $(id).onchange=()=>{
+    store(id,$(id).checked);stale=true
+    if(id==='auto'){
+      resample();status(automatic()?'Поиск 2ЭС6…':'Ручная калибровка')
+      if(!stream&&$('back').naturalWidth&&mode==='manual')scanPhoto()
+      $('adjust').open=!automatic()
+    }
+  }
+}
+function acquire(img){
+  const now=performance.now()
+  if(!lock&&now<nextSearch)return
+  const hit=img&&Cab.detect(img,lock)
+  if(!hit){
+    if(lock&&++misses<3)return
+    clearLock();nextSearch=now+600
+    can.style.opacity=studio?'1':'0'
+    status('Поиск 2ЭС6… Проверьте ракурс или отключите автопоиск.')
+    return
+  }
+  misses=0;can.style.opacity='1'
+  const first=!lock
+  if(lock)hit.s=lock.s+.35*(hit.s-lock.s)
+  ambient=first?hit.light:ambient+.12*(hit.light-ambient)
+  const api=mode==='hybrid'&&now-apiAt<1800
+  const h=img.length/Cab.W
+  if(prof.aux){
+    const [x,y]=prof.points[2]
+    const px=x*Cab.W*hit.s+hit.dx,py=y*Cab.H*hit.s+hit.dy
+    if(!auxRef)auxRef=patch(img,Math.round(px),Math.round(py),6,6)
+    const shift=auxRef&&match(img,auxRef,[px-auxRef.x,py-auxRef.y],22)
+    hit.points.push(shift?[(auxRef.x+shift[0])/Cab.W,(auxRef.y+shift[1])/h]:[px/Cab.W,py/h])
+    hit.seen.push(!!shift)
+  }
+  for(const [i,point] of hit.points.entries()){
+    const old=lock?.points[i]
+    const telemetry=api&&apiValues[i]!=null
+    if(i&&old&&hit.seen[i]&&lock.seen[i]&&!telemetry){
+      const motion=Math.hypot((point[0]-old[0])*Cab.W-hit.dx+lock.dx,(point[1]-old[1])*h-hit.dy+lock.dy)
+      if(motion>2.5&&Math.abs(hit.s-lock.s)<.01)anim.goal=i-1
+    }
+    anim.to[i]=point.map((v,j)=>{
+      const base=prof.points[i][j]
+      if(!hit.seen[i]&&telemetry)return v-base+prof.travel[i][j]*apiValues[i]*hit.s*(j?Cab.H/h:1)
+      if(!hit.seen[i]&&old&&!telemetry){
+        const motion=j?(hit.dy-lock.dy)/h:(hit.dx-lock.dx)/Cab.W
+        point[j]=clamp(old[j]+motion)
+        return point[j]-base
+      }
+      return v-base
+    })
+    if(first)anim.offset[i]=anim.to[i].slice()
+  }
+  lock=hit;describe(hit);stale=true;modeText()
+  if($('adjust').open)updateMarkers()
+}
 function track(){
-  if(!stream||!refs||mode!=='vision')return
+  if(!stream||!capturing())return
+  if(automatic()){if(lock||performance.now()>=nextSearch)acquire(gray());return}
+  if(!refs)return
   const img=gray()
   if(!img||sample.height!==refs.h){resample();return}
   const delta=[0,0,0],lost=[]
@@ -199,8 +306,9 @@ function track(){
   $('info').textContent=lost.length?'Потеряна метка — '+lost.join(', '):'Отслеживание включено'
   modeText()
 }
-setInterval(track,105)
+setInterval(track,65)
 function stopCapture(){
+  clearLock()
   if(stream)stream.getTracks().forEach(t=>t.stop())
   stream=null;refs=null;$('video').srcObject=null
   refRatio=$('back').naturalWidth/$('back').naturalHeight||1149/700
@@ -211,19 +319,29 @@ async function windows(){
 }
 $('capture').onclick=async()=>{
   try{
-    stopCapture();await service.select($('windows').value)
     const epochBefore=epoch
-    const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:12,max:15}},audio:false})
+    $('capture').disabled=true
+    stopCapture();await service.select($('windows').value)
+    if(epochBefore!==epoch)return
+    const s=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:20,max:24}},audio:false})
     if(epoch!==epochBefore){s.getTracks().forEach(t=>t.stop());return}
     stream=s
-    s.getVideoTracks()[0].onended=()=>{if(s===stream){stopCapture();view(false);$('info').textContent='Окно закрыто'}}
+    s.getVideoTracks()[0].onended=()=>{if(s===stream){
+      stopCapture();view(false);status('Окно закрыто')
+      if(overlay)service.top(false).catch(e=>note(e.message))
+      $('info').textContent='Окно закрыто'
+    }}
     const v=$('video');v.srcObject=s;await v.play()
-    refRatio=v.videoWidth/v.videoHeight;view(false);$('adjust').open=true;resample()
+    if(epochBefore!==epoch||stream!==s)return
+    refRatio=v.videoWidth/v.videoHeight;view(false);$('adjust').open=!automatic();resample()
+    if(automatic()){$('info').textContent='Автопоиск 2ЭС6';track()}
   }catch(e){$('info').textContent='Не удалось показать окно. Обновите список. '+e.message}
+  finally{$('capture').disabled=false}
 }
 $('track').onclick=()=>{
   const img=gray()
-  if(!img){$('info').textContent='Сначала покажите окно игры.';return}
+  if(!stream||!img){$('info').textContent='Сначала покажите окно игры.';return}
+  if(automatic()){$('auto').checked=false;$('auto').onchange()}
   const items=prof.points.slice(0,prof.aux?3:2).map(([x,y])=>patch(img,Math.round(x*sample.width),Math.round(y*sample.height)))
   if(items.includes(null)){$('info').textContent='Сдвиньте метку на контрастную границу рукоятки.';return}
   offsets=[[0,0],[0,0],[0,0]];refs={items,h:sample.height}
@@ -235,34 +353,41 @@ async function poll(id){
     const vals=decode(await service.controls(+$('port').value))
     if(id!==epoch)return
     if(vals.every(v=>v==null))throw Error('Подходящие органы управления не найдены')
+    apiAt=performance.now();apiValues=vals
     anim.set(vals,prof.aux)
     $('info').textContent=['Тяга','№ 395','№ 254'].map((s,i)=>s+' '+(vals[i]==null?'—':Math.round(100*vals[i])+'%')).join('  ·  ')
     $('connection').textContent='Open Rails';$('control').value=anim.target[0]*100;$('train').value=anim.target[1+anim.goal]*100
     labels();modeText()
   }catch(e){
-    if(id===epoch){$('connection').textContent='Нет данных';$('info').textContent='Проверьте веб-сервер и порт. '+e.message}
+    if(id===epoch&&mode==='hybrid'){$('connection').textContent='Только окно';$('info').textContent='Open Rails недоступен. Продолжаю по изображению.'}
+    else if(id===epoch){$('connection').textContent='Нет данных';$('info').textContent='Проверьте веб-сервер и порт. '+e.message}
   }
   if(id===epoch)setTimeout(()=>poll(id),550)
 }
 function setMode(){
   epoch++;stop();stopCapture();resample()
   mode=$('mode').value
-  $('vision').hidden=mode!=='vision';$('remote').hidden=mode!=='api'
+  apiAt=0;apiValues=[];status(automatic()?'Ожидание кадра 2ЭС6':'Ручная калибровка')
+  $('vision').hidden=!capturing();$('remote').hidden=mode!=='api'&&mode!=='hybrid'
   $('connection').textContent=$('mode').selectedOptions[0].textContent
   for(const id of ['play','grip','control','train'])$(id).disabled=mode!=='manual'
   $('info').textContent=''
   anim.init=false;anim.target=[0,0,0];anim.goal=0
   $('control').value=$('train').value=0
   view(false);grip=1;$('grip').value=100;labels()
-  if(mode==='api')poll(epoch)
-  if(mode==='vision')windows().catch(e=>$('info').textContent=e.message)
+  if(mode==='manual'&&$('back').naturalWidth)scanPhoto()
+  if(mode==='api'||mode==='hybrid')poll(epoch)
+  if(capturing())windows().catch(e=>$('info').textContent=e.message)
 }
 if(service){
   document.body.classList.add('electron')
   $('min').onclick=()=>service.min();$('exit').onclick=()=>service.close()
   $('refresh').onclick=()=>windows().catch(e=>$('info').textContent=e.message)
   $('mode').onchange=setMode
-  $('top').onclick=()=>service.top(true).catch(e=>note(e.message))
+  $('top').onclick=()=>{
+    if(capturing()&&(!stream||!(automatic()?lock:refs)))return note('Сначала захватите окно и дождитесь распознавания или запомните хват.')
+    note();service.top(true).catch(e=>note(e.message))
+  }
   service.onTop(on=>{
     overlay=on;document.body.classList.toggle('overlay',on)
     if(on)view(false)

@@ -22,8 +22,23 @@ const Motion=(()=>{
     }
     return aliases.map(names=>keys.get(names.find(n=>keys.has(n)))??null)
   }
+  // Exact critically damped spring for a constant target over dt.
+  function follow(x,v,target,dt,w){
+    const d=x-target,b=v+w*d,e=Math.exp(-w*dt)
+    return [target+(d+b*dt)*e,(v-w*b*dt)*e]
+  }
+  const minimumJerk=t=>t*t*t*(10+t*(-15+6*t))
+  // Two links in screen space, distances measured in viewport widths.
+  function elbow(x,y,side,aspect){
+    const sx=.53+side*.235,sy=1.33/aspect
+    const dx=x-sx,dy=y/aspect-sy,d=Math.max(.0001,Math.hypot(dx,dy))
+    const reach=clamp(d,.041,.539),along=(.29**2-.25**2+reach**2)/(2*reach)
+    const rise=Math.sqrt(Math.max(0,.29**2-along**2))
+    return [sx+(along*dx-side*rise*dy)/d,sy+(along*dy+side*rise*dx)/d]
+  }
   class Animator{
     constructor(){
+      this.clock=0;this.velocity=[0,0,0];this.speed=[[0,0],[0,0],[0,0]]
       this.target=[0,0,0];this.value=[0,0,0];this.hand=0;this.goal=0
       this.offset=[[0,0],[0,0],[0,0]];this.to=[[0,0],[0,0],[0,0]];this.init=false
     }
@@ -36,24 +51,33 @@ const Motion=(()=>{
       this.target=values.map((v,i)=>v??this.target[i]);this.init=true
     }
     step(dt,prof){
-      const alpha=1-Math.exp(-dt*10)
+      this.clock+=dt
       if(!prof.aux)this.goal=0
-      this.hand+=clamp(this.goal-this.hand,-dt*1.45,dt*1.45)
+      this.hand+=clamp(this.goal-this.hand,-dt/.74,dt/.74)
       for(let i=0;i<3;i++){
-        this.value[i]=mix(this.value[i],this.target[i],alpha)
-        for(let j=0;j<2;j++)this.offset[i][j]=mix(this.offset[i][j],this.to[i][j],alpha)
+        ;[this.value[i],this.velocity[i]]=follow(this.value[i],this.velocity[i],this.target[i],dt,25)
+        for(let j=0;j<2;j++){
+          ;[this.offset[i][j],this.speed[i][j]]=follow(this.offset[i][j],this.speed[i][j],this.to[i][j],dt,34)
+        }
       }
     }
-    views(prof,grip,vision){
-      const t=smooth(this.hand),lift=Math.sin(Math.PI*t)
+    views(prof,grip,vision,aspect=1149/700,alive=true){
+      const t=minimumJerk(clamp((this.hand-.12)/.76)),lift=Math.sin(Math.PI*t)
+      const release=minimumJerk(clamp(Math.min(this.hand,1-this.hand)/.27))
       const points=prof.points.map((p,i)=>p.map((x,j)=>x+(vision?this.offset[i][j]:prof.travel[i][j]*this.value[i])))
       return [-1,1].map((s,i)=>{
         const angle=i?mix(prof.angles[1],prof.angles[2],t):prof.angles[0]
-        const v=vision?0:i?mix(this.value[1],this.value[2],t):this.value[0]
-        return {x:i?mix(points[1][0],points[2][0],t):points[0][0],
-          y:i?mix(points[1][1],points[2][1],t)-.106*lift:points[0][1],
-          pitch:.71+(i?lift*.19:0)-v*.105,roll:-s*prof.roll*Math.PI/180,yaw:angle*Math.PI/180+s*v*.081,
-          scale:prof.scale,grip:grip*(i?1-.94*lift:1)}
+        const v=vision?clamp((i?mix(this.offset[1][1],this.offset[2][1],t):this.offset[0][1])/(prof.travel[i][1]||1)):i?mix(this.value[1],this.value[2],t):this.value[0]
+        const x=i?mix(points[1][0],points[2][0],t)-.018*lift:points[0][0]
+        const y=i?mix(points[1][1],points[2][1],t)-.106*lift:points[0][1]
+        const [ex,ey]=elbow(x,y,s,aspect)
+        const turn=clamp(Math.atan2(ex-x,ey-y/aspect),-.95,.95)
+        const breath=alive?Math.sin(this.clock*1.51+i*.2)*.009:0
+        const tension=alive?.009*(1+Math.sin(this.clock*2.37+i)):0
+        return {x,y,pitch:.71+(i?lift*.19:0)-v*.105+breath,
+          roll:-s*prof.roll*Math.PI/180+.12*turn,
+          yaw:angle*Math.PI/180+s*v*.081+.19*turn+(i?.23*lift:0),
+          scale:prof.scale,grip:clamp(grip*(1-tension)*(i?1-.94*release:1))}
       })
     }
   }
@@ -82,6 +106,6 @@ const Motion=(()=>{
       }
     return cost/samples.length<15?hit:null
   }
-  return {profile,decode,Animator,match,patch,clamp}
+  return {follow,elbow,profile,decode,Animator,match,patch,clamp}
 })()
 if(typeof module!=='undefined')module.exports=Motion

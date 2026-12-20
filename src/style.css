@@ -65,3 +65,8 @@ body.overlay{background:transparent;overflow:hidden}
 .overlay :is(main,#work,#space,#stage){padding:0;display:block;border-radius:0;position:fixed;inset:0;width:100%!important;height:100%!important;background:transparent}
 @media(max-width:950px){main{grid-template-columns:minmax(0,1fr) 285px}#work{padding:14px}aside{padding:0 12px}.bar button{padding:8px}.mini{display:none}.sliders{gap:12px}}
 @media(max-width:745px){main{display:block;height:auto}header{padding:0 12px;height:55px}.headerText,header i,.under #count{display:none}#space{min-height:48vh}aside{padding:0 16px}.sliders{grid-template-columns:1fr}.bar{font-size:12px;gap:6px}.transport{padding:10px}.under{line-height:1.5}.bar .spacer{display:none}}
+#recognition{margin:12px 0 8px;background:#10191e;color:#adc2cd;border-radius:7px;padding:10px;font:12px/1.45 'Segoe UI',sans-serif}
+#recognition[data-found="true"]{background:#18362f;color:var(--mint)}
+#track{margin-top:6px}
+canvas.cab-shadow{filter:drop-shadow(2px 5px 5px #03060670)}
+#view{transition:opacity .16s}

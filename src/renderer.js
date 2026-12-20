@@ -32,7 +32,10 @@ function readGLB(bytes){
     function matrices(t){
       const world=[],out=new Float32Array(16*bones.length)
       bones.forEach(({parent,xyz,q,ib},i)=>{
-        const v=Array.from(q.subarray(0,4),(x,k)=>x*(1-t)+q[4+k]*t),m=Math.hypot(...v)
+        // Stagger fingers, retaining exact open and closed poses.
+        const phase=i<2?0:[.05,.09,.13,.17,0][Math.floor((i-2)/3)]||0
+        const curl=Math.max(0,Math.min(1,(t-phase)/(1-phase)))
+        const v=Array.from(q.subarray(0,4),(x,k)=>x*(1-curl)+q[4+k]*curl),m=Math.hypot(...v)
         const local=trs(v.map(x=>x/m),xyz)
         world.push(parent<0?local:mul(world[parent],local))
         out.set(mul(world[i],ib),16*i)
@@ -55,6 +58,7 @@ layout(location=5) in vec4 weights;
 uniform mat4 bones[17], model;
 uniform vec4 screen;
 out vec3 normal, albedo;
+out float arm;
 out vec2 uv;
 void main(){
   ivec4 j=ivec4(joints);
@@ -62,11 +66,13 @@ void main(){
   vec3 p=(m*vec4(pos,1.)).xyz;
   gl_Position=vec4(screen.xy+p.xy*screen.zw,-p.z,1.);
   normal=mat3(m)*norm;
-  uv=texcoord; albedo=color;
+  arm=pos.z; uv=texcoord; albedo=color;
 }`
 const frag=`#version 300 es
 precision highp float;
 in vec3 normal,albedo;
+in float arm;
+uniform float sleeve;
 in vec2 uv;
 uniform int material;
 uniform sampler2D image;
@@ -81,6 +87,10 @@ void main(){
     base*=pow(skin,vec3(2.2));
     float l=dot(skin,vec3(.33));
     n=normalize(n+vec3(-dFdx(l),-dFdy(l),0.)*.40);
+  }
+  if(sleeve>.5 && arm>.066){
+    float rib=.86+.14*cos(arm*1450.);
+    base=vec3(.016,.027,.046)*rib*(arm<.079?.62:1.);
   }
   vec3 L=normalize(vec3(-.5,.85,.56));
   vec3 H=normalize(L+vec3(0.,0.,1.));
@@ -124,7 +134,7 @@ class HandRenderer{
     gl.linkProgram(program)
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
     gl.useProgram(program);gl.enable(gl.DEPTH_TEST)
-    for(const name of ['model','screen','material','bones','light'])this[name]=gl.getUniformLocation(program,name)
+    for(const name of ['model','screen','material','bones','light','sleeve'])this[name]=gl.getUniformLocation(program,name)
     this.texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.texture)
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
@@ -160,14 +170,14 @@ class HandRenderer{
     gl.bindVertexArray(null)
     this.hands=hands
   }
-  render(views,brightness,ratio){
+  render(views,brightness,ratio,sleeve=false){
     const gl=this.gl,c=this.canvas
     const w=Math.round(c.clientWidth*ratio),h=Math.round(c.clientHeight*ratio)
     if(!w||!h)return
     if(c.width!==w||c.height!==h){c.width=w;c.height=h;gl.viewport(0,0,w,h)}
     gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     if(!this.hands)return
-    gl.uniform1f(this.light,brightness)
+    gl.uniform1f(this.light,brightness);gl.uniform1f(this.sleeve,sleeve?1:0)
     views.forEach(({x,y,scale,grip,pitch,yaw,roll,studio},i)=>{
       const s=i?1:-1
       const pivot=studio?trans(0,0,-.055):trans(-s*.136,.036,i?.117:.146)

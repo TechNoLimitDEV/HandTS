@@ -45,7 +45,7 @@ static unsigned char block[65536],digest[32];
 
 static Startup si;
 static Proc proc;
-static const W title[]=L"HandTS 0.2.0";
+static const W title[]=L"HandTS 0.3.0";
 static U length(const W *p){U n=0;while(p[n])n++;return n;}
 static void append(W *p,const W *s){p+=length(p);while((*p++=*s++)){}}
 static void say(const W *msg){U n;WriteConsoleW(GetStdHandle((U)-11),msg,length(msg),&n,0);}
