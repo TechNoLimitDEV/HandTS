@@ -1,0 +1,9 @@
+{
+  "name":"handts",
+  "version":"0.1.0",
+  "private":true,
+  "description":"HandTS — animated 3D driver hands for fixed train cab views",
+  "main":"src/main.cjs",
+  "scripts":{"start":"electron .","test":"node --test tests/*.test.cjs","demo":"node tools/demo.cjs"},
+  "devDependencies":{"electron":"44.13.3"}
+}

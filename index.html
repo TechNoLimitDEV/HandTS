@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+<title>HandTS · Руки машиниста</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<header><span class="mark"><svg width="27" height="27" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 22V6h18v16M5 15h18M14 6v9M1 26l7-6h12l7 6M7 24h14"/></svg></span>
+<strong>HandTS</strong><span class="tag">0.1</span><i></i><span class="headerText">Руки машиниста</span>
+<div class="spacer"></div><span id="connection">Демонстрация</span><button id="min" class="desktop">—</button><button class="desktop" id="exit">✕</button></header>
+<main>
+<section id="work">
+<div class="bar"><div class="tabs"><button id="studio">Модели</button><button id="cab">Кабина</button></div>
+<div class="spacer"></div><button id="picture">Открыть снимок</button><input type="file" id="photo" accept="image/png,image/jpeg,image/webp" hidden>
+<button id="resetView">Сбросить вид</button></div>
+<div id="space"><div id="stage">
+<div id="grid"></div>
+<img id="back" alt="" hidden><video id="video" muted playsinline hidden></video>
+<canvas id="view"></canvas>
+<div id="markers" hidden><span>Л</span><span>П</span><span>254</span></div>
+</div><div id="legend"></div><div id="notice" hidden></div></div>
+<div class="under"><span id="tip"></span><span id="count"></span></div>
+<div class="transport">
+<div class="flex"><button id="play">▶ &nbsp; Анимация</button><button id="brake" disabled>Кран № 254</button><div class="spacer"></div><span class="mini" id="side">Тормоз · № 395</span></div>
+<div class="sliders">
+<label>Хват <output></output><input type="range" id="grip" value="37"></label>
+<label>Контроллер <output></output><input type="range" value="0" id="control"></label>
+<label>Тормоз <output></output><input type="range" value="0" id="train"></label>
+</div>
+</div>
+</section>
+<aside>
+<section><h2>Внешний вид</h2>
+<button id="a" class="model"><b>А</b><span>Классика<small>Широкая кисть, густые волосы</small></span><i></i></button>
+<button id="b" class="model"><b>Б</b><span>С браслетом<small>Узкая кисть, плетёная кожа</small></span><i></i></button>
+<div class="line"><label for="quality">Текстуры</label><select id="quality"><option>256</option><option>512</option><option selected>1024</option><option>2096</option><option>4000</option></select></div>
+<small id="mesh"></small>
+</section>
+<section>
+<h2>Кабина</h2>
+<div class="flex"><select id="profile"><option>2ЭС6-269 · А</option><option>2ЭС6-269 · Б</option><option>Другая кабина</option></select><button id="defaults">Сброс</button></div>
+<label class="check"><input id="aux" type="checkbox">Использовать № 254</label>
+<div class="line"><label for="scale">Размер рук</label><output id="size"></output></div>
+<input type="range" min="45" max="220" id="scale">
+<div class="line"><label for="light">Освещение</label><output id="lux"></output></div>
+<input type="range" min="18" max="125" id="light">
+<details id="adjust"><summary>Настроить хват</summary>
+<p>Перетащите метки на рукоятки. Для настройки хода поставьте метки в конечные положения.</p>
+<label class="check"><input type="checkbox" id="end">Конец хода</label>
+<div class="line">Наклон кистей<input id="roll" type="range" min="0" max="95"></div>
+<div class="line">Левая рука<input type="range" min="-65" max="65" id="angL"></div>
+<div class="line">Правая рука<input type="range" min="-65" max="65" id="angR"></div>
+<div class="line aux">На № 254<input type="range" min="-65" max="65" id="angA"></div>
+</details>
+</section>
+<section class="desktop"><h2>Подключение</h2>
+<select id="mode"><option value="manual">Вручную</option><option value="api">Open Rails · API</option><option value="vision">По окну игры · эксперимент</option></select>
+<div id="remote" hidden><div class="line">Порт <input type="number" id="port" min="1" max="65535" value="2150"></div></div>
+<div id="vision" hidden><p>Выберите только окно симулятора. Совместите метки и запомните хват при неподвижной камере.</p>
+<div class="flex"><select id="windows"></select><button id="refresh">↻</button></div>
+<button id="capture">Показать окно</button> <button id="track">Запомнить</button></div>
+<p id="info"></p></section>
+<div class="desktop footer"><button id="top">Поверх игры</button><small>Ctrl + Alt + H &nbsp;·&nbsp; вернуть настройки</small></div>
+<div id="demoNote">Для наложения поверх игры запустите Start.cmd из пакета HandTS.</div>
+</aside>
+</main>
+<script src="src/motion.js"></script>
+<script src="src/renderer.js"></script>
+<script src="src/app.js"></script>
+</body></html>

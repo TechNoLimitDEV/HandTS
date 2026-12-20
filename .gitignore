@@ -12,3 +12,4 @@ __pycache__/
 *.s
 *.dll
 *.zip
+*.npz
