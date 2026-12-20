@@ -1,0 +1,14 @@
+node_modules/
+dist/
+out/
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+# Local screenshots, train files and private calibration
+/local/
+*.eng
+*.ace
+*.s
+*.dll
+*.zip
